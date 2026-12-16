@@ -46,6 +46,7 @@ import Data.Time.Format.ISO8601 (iso8601Show)
 import Data.Time.Clock (getCurrentTime)
 import qualified Data.ByteString.Lazy.Char8 as BL8
 import qualified Trace
+import System.FilePath.Glob qualified as Glob
 
 getSettings :: IO Settings
 getSettings = do
@@ -65,6 +66,8 @@ getSettings = do
   quietMode <- (==Just "1") <$> lookupEnv "TASKRUNNER_QUIET"
   githubTokenRefreshThresholdSeconds <- maybe 300 read <$> lookupEnv "TASKRUNNER_GITHUB_TOKEN_REFRESH_THRESHOLD_SECONDS"
   githubRetryDelayMs <- maybe 1000 read <$> lookupEnv "TASKRUNNER_GITHUB_RETRY_DELAY_MS"
+  remoteOnly <- maybe [] (map (Glob.compile . toString) . Text.words . toText) <$> lookupEnv "TASKRUNNER_REMOTE_ONLY"
+  remoteOnlyStale <- (==Just "1") <$> lookupEnv "TASKRUNNER_REMOTE_ONLY_STALE"
   pure Settings
         { stateDirectory
         , rootDirectory
@@ -82,6 +85,8 @@ getSettings = do
         , quietMode
         , githubTokenRefreshThresholdSeconds
         , githubRetryDelayMs
+        , remoteOnly
+        , remoteOnlyStale
         , trace = False
         , traceFiles = False
         }
@@ -266,9 +271,9 @@ main = do
             s <- RemoteCache.getRemoteCacheSettingsFromEnv
             RemoteCache.saveCache appState s (fromMaybe settings.rootDirectory snapshotArgs.cacheRoot) snapshotArgs.outputs (archiveName appState snapshotArgs h.hash)
 
-            when snapshotArgs.fuzzyCache do
-              branch <- getCurrentBranch appState
-              RemoteCache.setLatestBuildHash appState s (toText appState.jobName) branch h.hash
+            tryAny (getCurrentBranch appState) >>= \case
+              Right branch -> RemoteCache.setLatestBuildHash appState s (toText appState.jobName) branch h.hash
+              Left e -> logWarn appState $ "Not saving the latest build pointer, no current branch: " <> show e
 
     cancel cmdHandler
 
@@ -471,6 +476,8 @@ snapshot appState args = do
   -- TODO: check for duplicate
   writeIORef appState.snapshotArgsRef (Just args)
 
+  let remoteOnly = any (`Glob.match` appState.jobName) appState.settings.remoteOnly
+
   (runTask, statusDescription) <- withEarlyReturn do
     unless (hasInputs args) $ earlyReturn (True, Just "not cached")
 
@@ -521,6 +528,8 @@ snapshot appState args = do
         logInfo appState "Restored from remote cache"
         earlyReturn (False, Just "cache hit")
 
+    when remoteOnly $ earlyReturn (True, Nothing)
+
     logInfo appState "Inputs changed, running task"
 
     when (not force && hasRemoteCache args && args.fuzzyCache && mainBranchCommitChanged savedHashInfo hashInfo) do
@@ -533,17 +542,37 @@ snapshot appState args = do
 
     pure (True, Nothing)
 
-  when (args.commitStatus && appState.settings.enableCommitStatus) do
-    updateCommitStatus appState StatusRequest
-      { state = if runTask then "pending" else "success"
-      , target_url = Nothing
-      , description = statusDescription
-      , context = toText appState.jobName
-      }
+  if runTask && remoteOnly then do
+    writeIORef appState.hashToSaveRef Nothing
+    let stale = appState.settings.remoteOnlyStale
+    restored <- if stale && hasRemoteCache args then tryRestoreFuzzyCache appState args else pure False
+    if restored then do
+      logWarn appState "TASKRUNNER_REMOTE_ONLY_STALE=1: the outputs are from an earlier build and can differ from these inputs"
+      forM_ args.postUnpackCommands (runPostUnpackCmd appState)
+      pure "exit 0"
+    else do
+      logError appState $
+        if stale then
+          "TASKRUNNER_REMOTE_ONLY_STALE=1 and the remote cache has no earlier build of this job to restore."
+        else Text.unlines
+          [ "TASKRUNNER_REMOTE_ONLY forbids running this job, and the remote cache has no build for its inputs."
+          , "Uncommitted changes to the inputs also skip the remote cache. Do one of these:"
+          , "- Commit and push, wait for CI to build it, then run this again."
+          , "- Rerun with TASKRUNNER_REMOTE_ONLY_STALE=1 to use the latest build of this branch or a fallback branch."
+          ]
+      pure "exit 1"
+  else do
+    when (args.commitStatus && appState.settings.enableCommitStatus) do
+      updateCommitStatus appState StatusRequest
+        { state = if runTask then "pending" else "success"
+        , target_url = Nothing
+        , description = statusDescription
+        , context = toText appState.jobName
+        }
 
-  writeIORef appState.skipped (not runTask)
+    writeIORef appState.skipped (not runTask)
 
-  pure $ if runTask then "true" else "exit 0"
+    pure $ if runTask then "true" else "exit 0"
 
 -- | Check if mainBranchCommitChanged vs a previous HashInfo.
 -- However, if we don't track the main branch at all (i.e. mainBranchCommit is Nothing),

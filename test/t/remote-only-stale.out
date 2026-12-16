@@ -1,0 +1,27 @@
+-- output:
+[mytask] info | Inputs changed, running task
+[mytask] stdout | Expensive computation
+[mytask] info | success
+[mytask] stderr | post-unpack
+Exact hit:
+[mytask] info | Found remote cache mytask-6b36308659163b577fd1c832107dc46ca3aa659b.tar.zst, restoring
+[mytask] info | Restored from remote cache
+[mytask] stderr | post-unpack
+Output in b is: oof
+Miss:
+[mytask] error | TASKRUNNER_REMOTE_ONLY forbids running this job, and the remote cache has no build for its inputs.
+[mytask] error | Uncommitted changes to the inputs also skip the remote cache. Do one of these:
+[mytask] error | - Commit and push, wait for CI to build it, then run this again.
+[mytask] error | - Rerun with TASKRUNNER_REMOTE_ONLY_STALE=1 to use the latest build of this branch or a fallback branch.
+failed
+Stale:
+[mytask] info | Restored fuzzy cache from branch main, hash=6b36308659163b577fd1c832107dc46ca3aa659b
+[mytask] warn | TASKRUNNER_REMOTE_ONLY_STALE=1: the outputs are from an earlier build and can differ from these inputs
+[mytask] stderr | post-unpack
+Output in b is: oof
+Normal run:
+[mytask] info | Inputs changed, running task
+[mytask] stdout | Expensive computation
+[mytask] info | success
+[mytask] stderr | post-unpack
+Output in b is: rab

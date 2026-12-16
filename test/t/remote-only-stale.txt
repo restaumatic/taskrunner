@@ -1,0 +1,50 @@
+# no toplevel
+# s3
+
+# CI builds in `a` and saves to the remote cache. `b` changes the input and has TASKRUNNER_REMOTE_ONLY.
+
+export TASKRUNNER_FALLBACK_BRANCHES="main"
+
+mkdir a
+
+(
+  cd a
+  echo foo > input.txt
+  git init -q -b main
+  git add input.txt
+  git commit -qm initial
+)
+
+cp -r a b
+
+go() {
+  # Note: we want separate workdir for separate repos
+  TASKRUNNER_STATE_DIRECTORY="$(pwd)" taskrunner -n mytask bash -e -c '
+    snapshot input.txt --outputs output.txt --cmd "echo post-unpack"
+    echo "Expensive computation"
+    rev input.txt > output.txt
+  '
+}
+
+(
+  cd a
+  TASKRUNNER_SAVE_REMOTE_CACHE=1 go
+)
+
+(
+  cd b
+  echo "Exact hit:"
+  TASKRUNNER_REMOTE_ONLY=mytask go
+  echo "Output in b is: $(cat output.txt)"
+  rm output.txt
+
+  echo bar > input.txt
+  echo "Miss:"
+  TASKRUNNER_REMOTE_ONLY=mytask go || echo "failed"
+  echo "Stale:"
+  TASKRUNNER_REMOTE_ONLY=mytask TASKRUNNER_REMOTE_ONLY_STALE=1 go
+  echo "Output in b is: $(cat output.txt)"
+  echo "Normal run:"
+  go
+  echo "Output in b is: $(cat output.txt)"
+)

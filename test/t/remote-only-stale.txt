@@ -1,7 +1,7 @@
 # no toplevel
 # s3
 
-# CI builds in `a` and saves to the remote cache. `b` changes the input and has TASKRUNNER_REMOTE_ONLY.
+# CI builds in `a` and saves to the remote cache. `b` changes the input and has TASKRUNNER_REMOTE_ONLY or TASKRUNNER_ALLOW_STALE.
 
 export TASKRUNNER_FALLBACK_BRANCHES="main"
 
@@ -39,10 +39,13 @@ go() {
   rm output.txt
 
   echo bar > input.txt
-  echo "Miss:"
+  echo "Miss, dirty:"
   TASKRUNNER_REMOTE_ONLY=mytask go || echo "failed"
-  echo "Stale:"
-  TASKRUNNER_REMOTE_ONLY=mytask TASKRUNNER_REMOTE_ONLY_STALE=1 go
+  git commit -qam change
+  echo "Miss, clean:"
+  TASKRUNNER_REMOTE_ONLY=mytask go || echo "failed"
+  echo "Allow stale, without remote only:"
+  TASKRUNNER_ALLOW_STALE=mytask go
   echo "Output in b is: $(cat output.txt)"
   echo "Normal run:"
   go

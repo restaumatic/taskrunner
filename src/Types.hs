@@ -25,7 +25,8 @@ data Settings = Settings
   , githubTokenRefreshThresholdSeconds :: Int
   , githubRetryDelayMs :: Int
   , remoteOnly :: [Glob.Pattern]
-  , remoteOnlyStale :: Bool
+  , allowStale :: [Glob.Pattern]
+  , remoteOnlyHint :: Maybe Text
   , trace :: Bool
   , traceFiles :: Bool
   } deriving (Show)

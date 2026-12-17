@@ -8,15 +8,20 @@ Exact hit:
 [mytask] info | Restored from remote cache
 [mytask] stderr | post-unpack
 Output in b is: oof
-Miss:
-[mytask] error | TASKRUNNER_REMOTE_ONLY forbids running this job, and the remote cache has no build for its inputs.
-[mytask] error | Uncommitted changes to the inputs also skip the remote cache. Do one of these:
-[mytask] error | - Commit and push, wait for CI to build it, then run this again.
-[mytask] error | - Rerun with TASKRUNNER_REMOTE_ONLY_STALE=1 to use the latest build of this branch or a fallback branch.
+Miss, dirty:
+[mytask] error | mytask is in TASKRUNNER_REMOTE_ONLY, and uncommitted changes to its inputs skip the remote cache:
+[mytask] error |    M input.txt
+[mytask] error | Commit and push, wait for CI to build it, then run this again.
+[mytask] error | Or rerun with TASKRUNNER_ALLOW_STALE=mytask to use its latest build from this branch or a fallback branch.
 failed
-Stale:
+Miss, clean:
+[mytask] error | mytask is in TASKRUNNER_REMOTE_ONLY, and the remote cache has no build of its inputs (hash 59ad7bd71d1cdf775f44a0610924d2b6f35b7c5f).
+[mytask] error | Commit and push, wait for CI to build it, then run this again.
+[mytask] error | Or rerun with TASKRUNNER_ALLOW_STALE=mytask to use its latest build from this branch or a fallback branch.
+failed
+Allow stale, without remote only:
 [mytask] info | Restored fuzzy cache from branch main, hash=6b36308659163b577fd1c832107dc46ca3aa659b
-[mytask] warn | TASKRUNNER_REMOTE_ONLY_STALE=1: the outputs are from an earlier build and can differ from these inputs
+[mytask] warn | mytask is in TASKRUNNER_ALLOW_STALE: its outputs are from an earlier build and can differ from these inputs
 [mytask] stderr | post-unpack
 Output in b is: oof
 Normal run:

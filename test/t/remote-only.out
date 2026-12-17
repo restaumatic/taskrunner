@@ -1,16 +1,13 @@
 -- output:
-[build-a] error | TASKRUNNER_REMOTE_ONLY forbids running this job, and the remote cache has no build for its inputs.
-[build-a] error | Uncommitted changes to the inputs also skip the remote cache. Do one of these:
-[build-a] error | - Commit and push, wait for CI to build it, then run this again.
-[build-a] error | - Rerun with TASKRUNNER_REMOTE_ONLY_STALE=1 to use the latest build of this branch or a fallback branch.
+[build-a] error | build-a is in TASKRUNNER_REMOTE_ONLY, and it can't come from the remote cache: its snapshot has no inputs, or no outputs.
+[build-a] error | See the docs.
 [toplevel] stdout | build-a failed
-[build-child] error | TASKRUNNER_REMOTE_ONLY forbids running this job, and the remote cache has no build for its inputs.
-[build-child] error | Uncommitted changes to the inputs also skip the remote cache. Do one of these:
-[build-child] error | - Commit and push, wait for CI to build it, then run this again.
-[build-child] error | - Rerun with TASKRUNNER_REMOTE_ONLY_STALE=1 to use the latest build of this branch or a fallback branch.
+[build-child] error | build-child is in TASKRUNNER_REMOTE_ONLY, and it can't come from the remote cache: its snapshot has no inputs, or no outputs.
+[build-child] error | See the docs.
 [toplevel] stdout | parent failed
-[build-b] error | TASKRUNNER_REMOTE_ONLY_STALE=1 and the remote cache has no earlier build of this job to restore.
-[toplevel] stdout | build-b failed
+[stale-b] error | stale-b is in TASKRUNNER_ALLOW_STALE, and the remote cache has no earlier build of it to restore.
+[stale-b] error | See the docs.
+[toplevel] stdout | stale-b failed
 [unrelated] info | Inputs changed, running task
 [unrelated] stdout | unrelated runs
 [unrelated] info | success

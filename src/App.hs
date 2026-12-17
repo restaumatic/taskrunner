@@ -66,8 +66,10 @@ getSettings = do
   quietMode <- (==Just "1") <$> lookupEnv "TASKRUNNER_QUIET"
   githubTokenRefreshThresholdSeconds <- maybe 300 read <$> lookupEnv "TASKRUNNER_GITHUB_TOKEN_REFRESH_THRESHOLD_SECONDS"
   githubRetryDelayMs <- maybe 1000 read <$> lookupEnv "TASKRUNNER_GITHUB_RETRY_DELAY_MS"
-  remoteOnly <- maybe [] (map (Glob.compile . toString) . Text.words . toText) <$> lookupEnv "TASKRUNNER_REMOTE_ONLY"
-  remoteOnlyStale <- (==Just "1") <$> lookupEnv "TASKRUNNER_REMOTE_ONLY_STALE"
+  let globs = maybe [] (map (Glob.compile . toString) . Text.words . toText)
+  remoteOnly <- globs <$> lookupEnv "TASKRUNNER_REMOTE_ONLY"
+  allowStale <- globs <$> lookupEnv "TASKRUNNER_ALLOW_STALE"
+  remoteOnlyHint <- map toText <$> lookupEnv "TASKRUNNER_REMOTE_ONLY_HINT"
   pure Settings
         { stateDirectory
         , rootDirectory
@@ -86,7 +88,8 @@ getSettings = do
         , githubTokenRefreshThresholdSeconds
         , githubRetryDelayMs
         , remoteOnly
-        , remoteOnlyStale
+        , allowStale
+        , remoteOnlyHint
         , trace = False
         , traceFiles = False
         }
@@ -476,7 +479,10 @@ snapshot appState args = do
   -- TODO: check for duplicate
   writeIORef appState.snapshotArgsRef (Just args)
 
-  let remoteOnly = any (`Glob.match` appState.jobName) appState.settings.remoteOnly
+  let matches = any (`Glob.match` appState.jobName)
+      remoteOnly = matches appState.settings.remoteOnly
+      allowStale = matches appState.settings.allowStale
+      jobName = toText appState.jobName
 
   (runTask, statusDescription) <- withEarlyReturn do
     unless (hasInputs args) $ earlyReturn (True, Just "not cached")
@@ -498,7 +504,7 @@ snapshot appState args = do
     mainBranchCommit <- liftIO $ getMainBranchCommit appState
     let force = appState.settings.force
 
-    inputsAreClean <- liftIO $ not <$> isDirtyAtPaths appState args.fileInputs
+    inputsAreClean <- liftIO $ null <$> dirtyPaths appState args.fileInputs
 
     let hashInfo = HashInfo
           { hash = currentHash
@@ -528,7 +534,7 @@ snapshot appState args = do
         logInfo appState "Restored from remote cache"
         earlyReturn (False, Just "cache hit")
 
-    when remoteOnly $ earlyReturn (True, Nothing)
+    when (remoteOnly || allowStale) $ earlyReturn (True, Nothing)
 
     logInfo appState "Inputs changed, running task"
 
@@ -542,24 +548,32 @@ snapshot appState args = do
 
     pure (True, Nothing)
 
-  if runTask && remoteOnly then do
+  if runTask && (remoteOnly || allowStale) then do
+    m_hashInfo <- readIORef appState.hashToSaveRef
     writeIORef appState.hashToSaveRef Nothing
-    let stale = appState.settings.remoteOnlyStale
-    restored <- if stale && hasRemoteCache args then tryRestoreFuzzyCache appState args else pure False
+    restored <- if allowStale && hasRemoteCache args then tryRestoreFuzzyCache appState args else pure False
     if restored then do
-      logWarn appState "TASKRUNNER_REMOTE_ONLY_STALE=1: the outputs are from an earlier build and can differ from these inputs"
+      logWarn appState $ jobName <> " is in TASKRUNNER_ALLOW_STALE: its outputs are from an earlier build and can differ from these inputs"
       forM_ args.postUnpackCommands (runPostUnpackCmd appState)
       pure "exit 0"
     else do
-      logError appState $
-        if stale then
-          "TASKRUNNER_REMOTE_ONLY_STALE=1 and the remote cache has no earlier build of this job to restore."
-        else Text.unlines
-          [ "TASKRUNNER_REMOTE_ONLY forbids running this job, and the remote cache has no build for its inputs."
-          , "Uncommitted changes to the inputs also skip the remote cache. Do one of these:"
-          , "- Commit and push, wait for CI to build it, then run this again."
-          , "- Rerun with TASKRUNNER_REMOTE_ONLY_STALE=1 to use the latest build of this branch or a fallback branch."
-          ]
+      dirty <- dirtyPaths appState args.fileInputs
+      let advice =
+            [ "Commit and push, wait for CI to build it, then run this again."
+            , "Or rerun with TASKRUNNER_ALLOW_STALE=" <> jobName <> " to use its latest build from this branch or a fallback branch."
+            ]
+      logError appState $ Text.unlines $
+        (if allowStale then
+          [jobName <> " is in TASKRUNNER_ALLOW_STALE, and the remote cache has no earlier build of it to restore."]
+        else if not (hasRemoteCache args) || isNothing m_hashInfo then
+          [jobName <> " is in TASKRUNNER_REMOTE_ONLY, and it can't come from the remote cache: its snapshot has no inputs, or no outputs."]
+        else if not (null dirty) then
+          [jobName <> " is in TASKRUNNER_REMOTE_ONLY, and uncommitted changes to its inputs skip the remote cache:"]
+            <> map ("  " <>) dirty <> advice
+        else
+          [jobName <> " is in TASKRUNNER_REMOTE_ONLY, and the remote cache has no build of its inputs (hash " <> maybe "" (.hash) m_hashInfo <> ")."]
+            <> advice)
+        <> maybeToList appState.settings.remoteOnlyHint
       pure "exit 1"
   else do
     when (args.commitStatus && appState.settings.enableCommitStatus) do

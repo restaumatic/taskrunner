@@ -1,0 +1,13 @@
+-- output:
+[build-a] error | build-a is in TASKRUNNER_REMOTE_ONLY, and it can't come from the remote cache: its snapshot has no inputs, or no outputs.
+[build-a] error | See the docs.
+[toplevel] stdout | build-a failed
+[build-child] error | build-child is in TASKRUNNER_REMOTE_ONLY, and it can't come from the remote cache: its snapshot has no inputs, or no outputs.
+[build-child] error | See the docs.
+[toplevel] stdout | parent failed
+[stale-b] error | stale-b is in TASKRUNNER_ALLOW_STALE, and the remote cache has no earlier build of it to restore.
+[stale-b] error | See the docs.
+[toplevel] stdout | stale-b failed
+[unrelated] info | Inputs changed, running task
+[unrelated] stdout | unrelated runs
+[unrelated] info | success

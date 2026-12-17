@@ -1,0 +1,19 @@
+# Jobs matching TASKRUNNER_REMOTE_ONLY fail instead of running. Without outputs there is no remote cache to restore from.
+
+export TASKRUNNER_REMOTE_ONLY="other build*"
+export TASKRUNNER_REMOTE_ONLY_HINT="See the docs."
+
+git init -q
+echo foo > input.txt
+git add input.txt
+
+taskrunner -n build-a bash -e -c 'snapshot input.txt; echo "build-a runs"' || echo "build-a failed"
+
+taskrunner -n parent bash -e -c '
+  taskrunner -n build-child bash -e -c "snapshot input.txt; echo build-child runs"
+  echo "parent continues"
+' || echo "parent failed"
+
+TASKRUNNER_ALLOW_STALE="stale*" taskrunner -n stale-b bash -e -c 'snapshot input.txt; echo "stale-b runs"' || echo "stale-b failed"
+
+taskrunner -n unrelated bash -e -c 'snapshot input.txt; echo "unrelated runs"'

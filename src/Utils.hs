@@ -132,9 +132,10 @@ withStderrPipe appState action = do
     timeoutStream appState "stderr" $ wait handler
   pure result
 
-isDirtyAtPaths :: AppState -> [FilePath] -> IO Bool
-isDirtyAtPaths _ [] = pure False
-isDirtyAtPaths appState paths =
+-- | `git status --porcelain` lines of the paths with uncommitted changes.
+dirtyPaths :: AppState -> [FilePath] -> IO [Text]
+dirtyPaths _ [] = pure []
+dirtyPaths appState paths =
   withStderrPipe appState \stderr_ -> do
     output <-
       readCreateProcess
@@ -142,7 +143,7 @@ isDirtyAtPaths appState paths =
           { std_err = UseHandle stderr_
           }
         ""
-    pure $ not (null output)
+    pure $ lines (toText output)
 
 getCurrentBranch :: AppState -> IO Text
 getCurrentBranch appState =

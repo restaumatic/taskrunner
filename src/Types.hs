@@ -5,6 +5,7 @@ import SnapshotCliArgs (SnapshotCliArgs)
 import Data.Aeson (FromJSON, ToJSON)
 import qualified Network.HTTP.Client as HTTP
 import Data.Time.Clock (UTCTime)
+import System.FilePath.Glob qualified as Glob
 
 data Settings = Settings
   { stateDirectory :: FilePath
@@ -23,6 +24,9 @@ data Settings = Settings
   , quietMode :: Bool
   , githubTokenRefreshThresholdSeconds :: Int
   , githubRetryDelayMs :: Int
+  , remoteOnly :: [Glob.Pattern]
+  , allowStale :: [Glob.Pattern]
+  , remoteOnlyHint :: Maybe Text
   , trace :: Bool
   , traceFiles :: Bool
   } deriving (Show)

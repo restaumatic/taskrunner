@@ -1,0 +1,32 @@
+-- output:
+[mytask] info | Inputs changed, running task
+[mytask] stdout | Expensive computation
+[mytask] info | success
+[mytask] stderr | post-unpack
+Exact hit:
+[mytask] info | Found remote cache mytask-6b36308659163b577fd1c832107dc46ca3aa659b.tar.zst, restoring
+[mytask] info | Restored from remote cache
+[mytask] stderr | post-unpack
+Output in b is: oof
+Miss, dirty:
+[mytask] error | mytask is in TASKRUNNER_REMOTE_ONLY, and uncommitted changes to its inputs skip the remote cache:
+[mytask] error |    M input.txt
+[mytask] error | Commit and push, wait for CI to build it, then run this again.
+[mytask] error | Or rerun with TASKRUNNER_ALLOW_STALE=mytask to use its latest build from this branch or a fallback branch.
+failed
+Miss, clean:
+[mytask] error | mytask is in TASKRUNNER_REMOTE_ONLY, and the remote cache has no build of its inputs (hash 59ad7bd71d1cdf775f44a0610924d2b6f35b7c5f).
+[mytask] error | Commit and push, wait for CI to build it, then run this again.
+[mytask] error | Or rerun with TASKRUNNER_ALLOW_STALE=mytask to use its latest build from this branch or a fallback branch.
+failed
+Allow stale, without remote only:
+[mytask] info | Restored fuzzy cache from branch main, hash=6b36308659163b577fd1c832107dc46ca3aa659b
+[mytask] warn | mytask is in TASKRUNNER_ALLOW_STALE: its outputs are from an earlier build and can differ from these inputs
+[mytask] stderr | post-unpack
+Output in b is: oof
+Normal run:
+[mytask] info | Inputs changed, running task
+[mytask] stdout | Expensive computation
+[mytask] info | success
+[mytask] stderr | post-unpack
+Output in b is: rab
